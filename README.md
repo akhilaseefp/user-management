@@ -1,59 +1,57 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# User Management API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A RESTful **user management API** built with **Laravel 12**. It demonstrates a layered architecture (Service → Business Object → Data Access Object) with caching on top of Eloquent.
 
-## About Laravel
+## Tech Stack
+- **Language:** PHP 8.2
+- **Framework:** Laravel 12
+- **Database:** MySQL (schema in `user_management.sql`)
+- **Auth:** **None configured** — all user endpoints are openly accessible (no auth middleware)
+- **Cache:** Laravel cache (defaults to the `database` driver via `CACHE_STORE`)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## What It Does
+Provides full CRUD operations on **users** over a JSON API:
+- `GET  /api/users` — list all users
+- `GET  /api/users/{id}` — fetch a single user
+- `POST /api/users` — create a user
+- `PUT  /api/users/{id}` — update a user
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## How It Works — Layered Architecture
+The code follows a four-layer pattern that separates business rules from data access:
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+1. **`UserController`** (API layer) — receives HTTP requests, validates input, calls the service, returns JSON.
+2. **`UserService`** (service layer) — wraps calls in cache (`Cache::remember` with a 60-second TTL). On create/update it invalidates the relevant cache keys.
+3. **`UserBO`** (business-object layer) — enforces business rules. Currently it hashes the password with `Hash::make()` before persisting.
+4. **`UserDAO`** (data-access layer) — thin wrapper around the Eloquent `User` model (`all()`, `find()`, `create()`, `update()`).
 
-## Learning Laravel
+This means the API never touches Eloquent directly; every call goes through the service, which adds caching and lets business rules live in one place.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## Models
+- **User** — standard Laravel user (`name`, `email`, `password`).
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Known Issues
+- **No authentication** — despite the earlier README mentioning Sanctum, `laravel/sanctum` is not a dependency and no routes use auth middleware. All CRUD endpoints are publicly accessible.
+- **Cache driver** — `config/cache.php` defaults to `database`, not `file` or `redis`. Set `CACHE_STORE` if you want a different driver.
+- `StoreUserRequest` and `UpdateUserRequest` both have `authorize()` returning `true`, so they do not enforce authorization.
 
-## Laravel Sponsors
+## File Structure
+```
+user-management/
+├── app/
+│   ├── BO/                      # UserBO, UserBOInterface
+│   ├── DAO/                     # UserDAO, UserDAOInterface
+│   ├── Http/Controllers/Api/UserController.php
+│   ├── Services/                # UserService, UserServiceInterface
+│   └── Models/User.php
+├── routes/api.php               # REST endpoints under /api/users
+└── user_management.sql          # Database schema
+```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
-
-### Premium Partners
-
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Running
+```bash
+cd user-management
+composer install
+cp .env.example .env          # configure DB & cache
+php artisan migrate
+php artisan serve
+```
